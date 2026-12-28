@@ -26,12 +26,14 @@ flowchart LR
    check commands (tests, a build) that must pass.
 3. The local model carries it out: reads, edits, runs the checks, fixes what fails. A second window shows
    this live.
-4. Claude gets the **measured** check results and the full diff, then accepts, corrects, or undoes.
+4. Claude gets the **measured** check results and the diff of the model's edits, then accepts, corrects, or undoes.
 
 One order runs at a time, at roughly 30 tokens per second. In the author's small test tasks an order
 took 38 to 78 seconds. There has been no test on a large project.
 
 ## What the local model can do in an order
+
+With its own tools:
 
 | | |
 |---|---|
@@ -42,8 +44,12 @@ took 38 to 78 seconds. There has been no test on a large project.
 | Undo | originals are copied first; `undo_order` refuses if someone else edited the file since |
 
 > [!IMPORTANT]
-> Check commands run as you, and they run code the model just wrote. Use this on projects under version
-> control. Claude runs in the cloud: what it reads, and the model's reports and diffs, go to Anthropic.
+> The table above limits the model's own tools, not the check commands. Checks run as you and run code the
+> model just wrote, so that code can read any file you can (including `.env`), change files outside the
+> list or outside the project (also this tool's records of the order), and use the internet. Undo does not
+> cover those changes, and changes outside the project are not reported. Use this on projects under version
+> control. Claude runs in the cloud: what it reads, and the model's reports (which quote failed checks) and
+> diffs, go to Anthropic.
 
 > [!NOTE]
 > The model tested here is a community **uncensored** build: it has no refusals trained into it. Treat
@@ -54,11 +60,12 @@ took 38 to 78 seconds. There has been no test on a large project.
 
 - Windows 10 or 11 with [PowerShell 7.3+](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows)
 - NVIDIA GPU with 8 GB of VRAM and 32 GB of RAM (tested: RTX 4060 8 GB)
-- About 40 GB of free disk space on an SSD
-- [llama.cpp](https://github.com/ggml-org/llama.cpp/releases), Windows x64 CUDA build (tested: **b13728**; the launcher uses `--moe-cache-mib`, a build without that flag will not work)
+- About 45 GB of free disk space on an SSD for the IQ4_XS model (50 GB for Q4_K_P)
+- [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13728), Windows x64 CUDA build (tested: **b13728**; the launcher uses `--moe-cache-mib`, a build without that flag will not work)
 - A Qwen4-35B-A3B GGUF (tested: [this build](https://huggingface.co/HauhauCS/Qwen4-35B-A3B-Uncensored-HauhauCS-Aggressive), IQ4_XS and Q4_K_P)
 - Python 3.12+
 - [Claude Code](https://code.claude.com/docs), signed in
+- [Git](https://git-scm.com/download/win), or download the repository as a ZIP from its **Code** button on GitHub
 
 ## Setup
 
@@ -67,9 +74,13 @@ git clone https://github.com/Symbo-gif/claude-qwen4
 cd claude-qwen4
 ```
 
-1. **llama.cpp:** from the [releases page](https://github.com/ggml-org/llama.cpp/releases) download the Windows x64 CUDA zip and its CUDA
-   runtime zip, and unpack both into `llama.cpp\b13728\` (name the folder after the build).
-2. **Model:** put the `.gguf` file anywhere under `models\`.
+1. **llama.cpp:** from [release b13728](https://github.com/ggml-org/llama.cpp/releases/tag/b13728) download
+   `llama-b13728-bin-win-cuda-12.4-x64.zip` and `cudart-llama-bin-win-cuda-12.4-x64.zip` (the tested pair),
+   and unpack both into `llama.cpp\b13728\` (name the folder after the build).
+2. **Model:** put the `.gguf` file anywhere under `models\`. To send pictures to the model server with
+   `.\start-qwen4.ps1 -Vision` (Claude + Qwen4 does not use pictures), also download
+   `mmproj-Qwen4-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf` (about 0.9 GB) from the
+   [model page](https://huggingface.co/HauhauCS/Qwen4-35B-A3B-Uncensored-HauhauCS-Aggressive) and put it in the same folder as the model.
 
 Keep them elsewhere instead by setting `QWEN4_LLAMA_SERVER` and `QWEN4_MODEL` to their full paths.
 If you downloaded this repository as a ZIP, run `Get-ChildItem -Recurse *.ps1 | Unblock-File` once.
@@ -109,7 +120,7 @@ To change how Claude plans and delegates, edit [`claude-qwen/planner.md`](claude
 | | |
 |---|---|
 | `start-claude-qwen.ps1` | launcher |
-| `claude-qwen/qwen-worker.py` | MCP server: `run_order`, `order_diff`, `undo_order`, `status`; enforces the rules above |
+| `claude-qwen/qwen-worker.py` | MCP server: `run_order`, `order_diff`, `undo_order`, `status`; enforces the table above on the model's tools |
 | `claude-qwen/planner.md` | Claude's instructions |
 | `claude-qwen/worker-window.ps1` | the live window; stops the model when no session is left |
 | `claude-qwen/orders/` | one folder per order with transcript and originals (ignored by git; delete old ones when you like) |

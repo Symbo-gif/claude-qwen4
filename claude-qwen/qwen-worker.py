@@ -3,15 +3,15 @@
 Claude Code starts this as an MCP server (stdio, one JSON object per line). Claude plans and
 reviews; this program runs Qwen4 through one work order at a time and reports what happened.
 
-What the local model can do inside an order, and nothing else:
+What the local model can do inside an order with its tools, and nothing else:
   - list, search and read text files of the project (not .git, not files that usually hold secrets)
   - create, edit or delete the files the order lists in files_may_change
   - run the order's own check commands, by name (it cannot make up commands)
-Every file is copied before its first change, so undo_order can put it back. The checks are run by
+Every file the tools change is copied before its first change, so undo_order can put it back. The checks are run by
 this program, so "passed" in a report is measured, not something the model says.
 
 Limits worth knowing: check commands run as you, and they run code the model wrote (its tests, for
-instance). That code is not sandboxed. See the README.
+instance). That code is not sandboxed, so the limits above do not apply to it. See the README.
 
 Windows only, standard library only. Records: orders/<id>/ and the live feed live.log, next to this file.
 """
@@ -1013,7 +1013,7 @@ class Order:
             out.append(f'Other project files that changed while the order ran (made by the check commands or another program; undo_order does not cover them):\n'
                        + '\n'.join('- ' + clean(r) for r in other[:30]) + (f'\n... and {len(other) - 30} more' if len(other) > 30 else ''))
         if self.checks:
-            out.append('Not watched for changes by the checks: node_modules, virtual environments, caches and .git (except its hooks and config)'
+            out.append('Not watched for changes by the checks: anything outside the project, node_modules, virtual environments, caches, tool folders and .git (except its hooks and config)'
                        + (', and everything after the first 30,000 files of this very large project.' if partial else '.'))
         out.append(f'{self.steps} steps, {self.tokens} tokens written locally, {time.monotonic() - self.started:.0f} seconds.')
         out.append(diff_text(self.dir, self.project, self.changes))
@@ -1219,7 +1219,8 @@ def do_status(project, args, progress, chat):
 
 TOOLS = {
     'run_order': (do_run, 'Give the local Qwen4 model one bounded work order and wait for the result. It has not seen this conversation, so the order must stand on its own. '
-                  'It can read the project, change only files_may_change, and run only the checks you list. Returns the measured check results and the full diff for you to review. '
+                  'Its tools can read the project, change only files_may_change, and run only the checks you list; code that a check runs is not sandboxed or bound by these limits. '
+                  'Returns the measured check results and the diff of its edits for you to review. '
                   'Runs at about 30 tokens per second: a small change takes one to three minutes. One order at a time.', {
         'type': 'object', 'required': ['title', 'instructions', 'files_may_change', 'checks'], 'properties': {
             'title': {'type': 'string', 'description': 'A few words'},
@@ -1235,7 +1236,7 @@ TOOLS = {
     'order_diff': (do_diff, 'Show again what a work order changed, compared with the state before it.', {
         'type': 'object', 'required': ['order_id'], 'properties': {'order_id': {'type': 'string'}, 'start': {'type': 'integer', 'description': 'Character to continue a long diff from'}}},
         {'readOnlyHint': True, 'openWorldHint': False}),
-    'undo_order': (do_undo, 'Put every file a work order changed back to how it was before that order. Refuses if the files were changed again since.', {
+    'undo_order': (do_undo, 'Put the files in a work order\'s diff back to how they were before that order (not other changes made by check commands). Refuses if the files were changed again since.', {
         'type': 'object', 'required': ['order_id'], 'properties': {'order_id': {'type': 'string'}}}, {'destructiveHint': True, 'openWorldHint': False}),
     'status': (do_status, 'Is the local model ready, and which work orders ran in this project recently?', {'type': 'object', 'properties': {}},
                {'readOnlyHint': True, 'openWorldHint': False}),

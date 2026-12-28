@@ -1,11 +1,15 @@
 #Requires -Version 7.3
+
 <#
 .SYNOPSIS
   The "Qwen4 worker" window. Runs the local model (start-qwen4.ps1, port 9931) and shows
   live what it is doing for Claude. Started by start-claude-qwen.ps1; closing it stops the model.
   It closes by itself when the last Claude + Qwen4 window has ended.
 #>
-param([switch]$FeedOnly)          # the model already runs in another window: only show the feed
+param(
+    # the model already runs in another window: only show the feed
+    [switch]$FeedOnly
+)
 $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot; $root = Split-Path -Parent $dir
 $feed = "$dir\live.log"; $serverLog = "$root\logs\server-claude-qwen.log"

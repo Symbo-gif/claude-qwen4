@@ -10,7 +10,7 @@ Thanks for helping. Bug reports, fixes, documentation and reports from other har
 
 ## Working on the code
 
-You need Windows, [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) and Python 3.12+.
+You need Windows, [PowerShell 7.3](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) or newer and Python 3.12+.
 The tests need no model and no GPU:
 
 ```powershell
@@ -19,7 +19,8 @@ python -I -B -X utf8 tests\test_worker.py
 python -I -B -X utf8 tests\test_worker_regressions.py
 ```
 
-`-DryRun` on a launcher runs every check and prints the command line without starting anything.
+`.\start-claude-qwen.ps1 <folder> -DryRun` and `.\start-qwen4.ps1 -DryRun` run their checks and print the command
+line without starting anything.
 
 ## Pull requests
 
@@ -30,7 +31,7 @@ python -I -B -X utf8 tests\test_worker_regressions.py
 
 ## Ground rules
 
-- The worker may only read inside the project, change the files an order lists, and run the order's checks by name. Do not give it a free shell.
+- The model's tools may only read inside the project, change the files an order lists, and run the order's checks by name. Do not give it a free shell.
 - Nothing may hide content from the diff the reviewer sees.
 - Undo must never destroy an edit that someone else made.
 - Never commit models, llama.cpp binaries, logs, chat profiles, API keys or other secrets.

@@ -1,4 +1,5 @@
 #Requires -Version 7.3
+
 <#
 .SYNOPSIS
   Claude + Qwen4: Claude Code plans and reviews, the local model writes the code.
@@ -11,15 +12,24 @@
   instructions (claude-qwen\planner.md). Your Claude settings, permissions and sign-in apply as
   usual. The model stops when this window ends.
 
+  Model settings such as -Ctx belong to start-qwen4.ps1. To use them, run it first in its own window
+  and wait until the model has loaded; this launcher then uses the running model.
+
   Claude itself runs in the cloud: this mode is not offline. What Claude reads, and the reports and
   diffs of the local model, are sent to Anthropic like in any Claude Code session.
 #>
 param(
+    # project folder; asked for when left out
     [Parameter(Position = 0)] [string]$Project,
-    [switch]$UseApiKey,             # let Claude use ANTHROPIC_API_KEY (pay per use) instead of your claude.ai sign-in
-    [string[]]$ClaudeArgs = @(),    # more arguments for claude, for example '--model','opus' or '--continue'
-    [switch]$NoPause,               # ask nothing and do not wait for Enter at the end (for scripted use)
-    [switch]$DryRun,                # run the checks and show what would start
+    # let Claude use ANTHROPIC_API_KEY (pay per use) instead of your claude.ai sign-in
+    [switch]$UseApiKey,
+    # more arguments for claude, for example '--model','opus' or '--continue'
+    [string[]]$ClaudeArgs = @(),
+    # ask nothing and do not wait for Enter at the end (for scripted use)
+    [switch]$NoPause,
+    # run the checks and show what would start
+    [switch]$DryRun,
+    # catches extra arguments, such as a second folder, so that they are refused
     [Parameter(ValueFromRemainingArguments)] [string[]]$Rest
 )
 $ErrorActionPreference = 'Stop'
@@ -85,13 +95,14 @@ try {
     foreach ($f in "$dir\qwen-worker.py", "$dir\planner.md", "$dir\worker-window.ps1", "$PSScriptRoot\start-qwen4.ps1") { if (-not (Test-Path -LiteralPath $f)) { throw "Missing file: $f" } }
     $python = Resolve-QwenPython
     $exe = Resolve-QwenServer
-    $null = Resolve-QwenModel
+    try { $null = Resolve-QwenModel }     # this launcher takes no -Quant or -ModelPath, so do not suggest them
+    catch { throw ($_.Exception.Message -replace 'Choose with -Quant or -ModelPath, or set QWEN4_MODEL', 'Set QWEN4_MODEL to the full path of the one to use') }
 
     if ($Project) { $Project = Resolve-Project $Project } elseif ($NoPause) { throw 'Give a project folder.' } else { $Project = Resolve-Project (Read-Project) }
     if (-not (Test-Path -LiteralPath $Project)) {
         if ($DryRun) { Write-Host "Would create $Project" }
         else {
-            if (-not $NoPause -and (Read-Host "$Project does not exist. Create it? [Y/n]") -match '^\s*n') { $pause = $false; return }
+            if (-not $NoPause -and ($null -eq ($answer = Read-Host "$Project does not exist. Create it? [Y/n]") -or $answer -match '^\s*n')) { $pause = $false; return }
             $null = New-Item -ItemType Directory -Path $Project
         }
     }
@@ -100,7 +111,9 @@ try {
     # Claude's own variables: keep the ones you saved in Windows, drop leftovers of a surrounding Claude session.
     $set = @{}
     foreach ($scope in 'Machine', 'User') { $vars = [Environment]::GetEnvironmentVariables($scope); foreach ($k in $vars.Keys) { if ($k -match '^(CLAUDE|ANTHROPIC)') { $set[$k] = $vars[$k] } } }
-    if (-not $UseApiKey) { foreach ($k in 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN') { if ($set.ContainsKey($k) -or (Test-Path "Env:$k")) { Write-Host "$k is set on this PC but not used here, so this runs on your claude.ai plan (-UseApiKey changes that)." -ForegroundColor DarkGray }; $set.Remove($k) } }
+    # an API key set only in this session counts too, and wins over a saved one
+    if ($env:ANTHROPIC_API_KEY) { $set['ANTHROPIC_API_KEY'] = $env:ANTHROPIC_API_KEY }
+    if (-not $UseApiKey) { foreach ($k in 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN') { if ($set.ContainsKey($k) -or (Test-Path "Env:$k")) { Write-Host "$k is set on this PC but not used here, so this runs on your claude.ai plan$(if ($set.ContainsKey($k)) { ' (-UseApiKey changes that)' })." -ForegroundColor DarkGray }; $set.Remove($k) } }
 
     # --allowedTools and --mcp-config take several values, so an option with exactly one value comes last.
     $mcpFile = "$dir\run\mcp-$PID.json"
@@ -118,12 +131,23 @@ try {
     $up = Test-Model
     $all = @(Get-Process llama-server -ErrorAction SilentlyContinue)
     $unknown = @($all | Where-Object { -not $_.Path })            # started as administrator or by another account
+    $foreign = @($all | Where-Object { $_.Path -and $_.Path -ne $exe })     # for example another clone with its own llama.cpp
+    # whoever listens on the model's port and is not this setup's llama-server
+    $holder = @(Get-QwenPortHolder $port | Where-Object { $_.Path -ne $exe } | ForEach-Object { if ($_.Path) { $_.Path } else { "$($_.ProcessName) (pid $($_.Id))" } }) -join ', '
     $blocked = $false
-    if (-not $up -and $unknown) {
-        Write-Host "A llama-server started as administrator or by another account is running (pid $($unknown.Id -join ', ')). It may be this setup's model, and two do not fit in memory. Close it in the window that started it." -ForegroundColor Yellow
-        $blocked = $NoPause -or (Read-Host 'Load Qwen4 anyway? [y/N]') -notmatch '^\s*y'
-        if ($blocked) { Write-Warning 'Claude starts without its helper.' }
+    if (-not $up -and $holder) {
+        Write-Host "Port $port is in use by $holder, so Qwen4 cannot start. If that is a model that is still loading, wait for it; otherwise close it. Then start this again." -ForegroundColor Yellow
+        $blocked = $true
     }
+    elseif (-not $up -and $unknown) {
+        Write-Host "A llama-server started as administrator or by another account is running (pid $($unknown.Id -join ', ')). It may be this setup's model, and two do not fit in memory. Close it in the window that started it." -ForegroundColor Yellow
+        $blocked = $NoPause -or "$(Read-Host 'Load Qwen4 anyway? [y/N]')" -notmatch '^\s*y'     # quoted: end of input counts as no
+    }
+    elseif (-not $up -and $foreign -and -not (Get-ModelWindow)) {
+        Write-Host "Another llama-server is running (pid $($foreign.Id -join ', ')), perhaps from qwen4-offline or qwen4-tools-web. Two models of this size do not fit in memory." -ForegroundColor Yellow
+        $blocked = $NoPause -or "$(Read-Host 'Load Qwen4 anyway? [y/N]')" -notmatch '^\s*y'
+    }
+    if ($blocked) { Write-Warning 'Claude starts without its helper.' }
     if (-not $up -and -not $blocked) {
         $window = Get-ModelWindow
         $other = @($all | Where-Object { $_.Path -eq $exe } | Where-Object { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").ParentProcessId -notin $window.ProcessId })
@@ -132,7 +156,7 @@ try {
             Start-Sleep -Milliseconds 500; $other = @($other | Where-Object { -not $_.HasExited }) }
         if ($other) {
             Write-Host "The model is already running in another mode (Tools + Web, or still loading). Only one fits in this PC's memory." -ForegroundColor Yellow
-            if (-not $NoPause -and (Read-Host 'Stop it and go on? [Y/n]') -match '^\s*n') { $pause = $false; return }
+            if (-not $NoPause -and ($null -eq ($answer = Read-Host 'Stop it and go on? [Y/n]') -or $answer -match '^\s*n')) { $pause = $false; return }
             $other | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 3                 # let Windows hand the memory back
         }
@@ -150,6 +174,7 @@ try {
     }
     elseif ($up) {
         Write-Host 'Qwen4 is already running.' -ForegroundColor Green
+        if ($holder) { Write-Host "Port $port is served by $holder, which is not this folder's llama-server. Work orders go to it." -ForegroundColor Yellow }
         if (-not (Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" | Where-Object { $_.CommandLine -like '*claude-qwen\worker-window.ps1*' })) { Start-Process pwsh -WindowStyle Minimized -ArgumentList '-NoLogo', '-NoProfile', '-File', "`"$dir\worker-window.ps1`"", '-FeedOnly' }
     }
 
