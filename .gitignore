@@ -1,0 +1,21 @@
+# the parts you add yourself
+llama.cpp/
+models/
+*.gguf
+
+# created while running: may contain chats, logs or copies of your files
+logs/
+webui/
+chat-profile/
+workspace/
+claude-qwen/orders/
+claude-qwen/run/
+claude-qwen/live.log
+claude-qwen/recent-projects.txt
+
+# keys
+*.key
+*.pem
+.env
+
+__pycache__/
