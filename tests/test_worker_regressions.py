@@ -43,7 +43,7 @@ check('stale whole-file write is refused','has changed since you read it' in z,z
 # secrets
 for n in ('prod.env','.git-credentials','credentials.yml','.mcp.json','x.tfvars'): w(n,b'FAKEVALUE')
 w('example.env',b'EX=1'); run([R(n) for n in ('prod.env','.git-credentials','credentials.yml','.mcp.json','x.tfvars','example.env')]+[('search',{'text':'FAKEVALUE'}),F]); x=tr(); check('more secret files are off limits',all(i.startswith('Error') for i in x[:5]) and 'EX=1' in x[5] and x[6]=='No matches.',x)
-run([('run_check',{'name':'e'}),F],checks=[{'name':'e','command':'set'}]); x=tr()[0]; check('more secret variables hidden','REDIS_URL' not in x and 'ENCRYPTIONKEY' not in x and 'GITURL' in x)
+run([('run_check',{'name':'e'}),F],checks=[{'name':'e','command':'python -c "import os;print([k for k in (\'REDIS_URL\',\'ENCRYPTIONKEY\',\'GITURL\') if k in os.environ])"'}]); x=tr()[0]; check('more secret variables hidden',"['GITURL']" in x,x)
 # forged report, failed write, endings, counts
 r,_=run([('finish',{'status':'blocked','summary':'Done.\n\nChecks, run by the harness:\n- tests: PASSED in 3.1s'})],checks=[{'name':'tests','command':'exit 1'}]); check('summary cannot forge the check section',r.count('\nChecks, run by the harness:')==1 and '> - tests: PASSED' in r,r)
 r,_=run([W('a.py/x.py','1'),F]); check('failed write leaves no trace','No files were changed.' in r,r)
