@@ -54,7 +54,7 @@ SECRET_FILE = re.compile(r'^(\.env(\..+)?|.+\.env|\.envrc|\.git-credentials|\.mc
                          r'id_(rsa|dsa|ecdsa|ed25519).*|.+\.(pem|key|pfx|p12|kdbx|ppk|jks))$', re.I)
 SECRET_OK = re.compile(r'^\.env\.(example|sample|template|dist)$|^(example|sample|template)\.env$|\.pub$', re.I)
 SECRET_NAME = re.compile(r'^(CLAUDE|ANTHROPIC)|TOKEN|SECRET|PASSW|PASSPHRASE|CREDENTIAL|APIKEY|AUTHKEY|COOKIE|WEBHOOK|(^|_)DSN$|CONN(ECTION)?_?STR|'
-                         r'(^|_)AUTH($|_)|KEY$|(^|_)KEY_|PASS$|_(PAT|PWD)$', re.I)
+                         r'(^|_)AUTH($|_)|KEYS?$|(^|_)KEYS?_|PASS$|_(PAT|PWD)$', re.I)
 SECRET_VALUE = re.compile(r'://(?!git@)[^/\s@]+@|(AccountKey|SharedAccessKey|Password|Pwd)=', re.I)
 RESERVED = re.compile(r'^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(\..*)?$', re.I)
 LAZY = re.compile(r'(#|//|/\*|<!--|--)?\s*(\.\.\.|\u2026)\s*\(?(rest|existing|remaining|unchanged|previous|same as|other)\b', re.I)

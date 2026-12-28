@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-28
+
+### Security
+
+- Variables with plural names such as `OPENAI_API_KEYS` or `SIGNING_KEYS` are now hidden from check commands. Earlier versions passed them on, to code the local model may have written.
+
 ## [0.1.1] - 2026-12-28
 
 ### Fixed
@@ -25,5 +31,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 First public release.
 
+[0.1.2]: https://github.com/Symbo-gif/claude-qwen4/releases/tag/v0.1.2
 [0.1.1]: https://github.com/Symbo-gif/claude-qwen4/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Symbo-gif/claude-qwen4/releases/tag/v0.1.0
